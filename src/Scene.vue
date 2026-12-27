@@ -1,7 +1,8 @@
 <script setup>
 import { computed, ref, onBeforeUnmount, onMounted, watch, useId } from 'vue'
-import { Box, Workflow, Expand, Shrink, Layers, Zap, SolarPanel, Cpu, UtilityPole, Cable, CircuitBoard, Binary, ChevronRight } from 'lucide-vue-next'
-import { config, pv, run, inspect, point, reading, fmt, issues, selected, locate, isView, modal } from './runtime'
+import { Box, Workflow, Expand, Shrink, Layers, Zap, SolarPanel, Cpu, UtilityPole, Cable, CircuitBoard, ChevronRight } from 'lucide-vue-next'
+import { config, pv, run, inspect, point, reading, fmt, issues, locate, isView, modal } from './runtime'
+import SolarModel from './SolarModel.vue'
 import TopologyGraph from './TopologyGraph.vue'
 import { art } from './art'
 import { projectScene } from './sceneLayout'
@@ -13,6 +14,9 @@ const symbols={'光伏阵列':SolarPanel,'逆变器':Cpu,'汇流箱':Cable,'升�
 const model=computed(()=>projectScene(config.value,issues.value))
 const showGraph=computed(()=>props.graph||model.value.useGraph)
 defineExpose({autoGraph:computed(()=>model.value.useGraph)})
+const failed=ref(false), revision=ref(0)
+const use3D=computed(()=>pv.value&&!failed.value&&!model.value.useGraph)
+watch(config,()=>{revision.value++;hover.value='';focus.value=''})
 const active=computed(()=>hover.value||focus.value)
 const related=computed(()=>{
  const ids=new Set([active.value])
@@ -62,8 +66,16 @@ onBeforeUnmount(()=>{document.removeEventListener('keydown',esc);cancelAnimation
 </script>
 <template>
 <section ref="scene" class="twin" :class="{expanded,'as-graph':showGraph,'auto-graph':model.useGraph}" :aria-label="pv?'电站全景':'配电房全景'">
+ <SolarModel v-if="use3D" v-show="!showGraph" :key="revision" :model="model" :labels="labels" :expanded="expanded" :active="active"
+   @hover="hover=$event" @select="focus=$event" @failed="failed=true">
+   <template #default="{item}">
+    <component :is="symbols[item.type]" :size="26" stroke-width="1.65"/>
+    <span><b>{{choose(item).id===active?choose(item).name:item.type}}<small v-if="item.group.length>1&&choose(item).id!==active"> × {{item.group.length}}</small></b>
+    <strong>{{read(item)}}</strong></span>
+   </template>
+ </SolarModel>
  <Transition name="shift" mode="out-in">
-  <div class="terrain" v-if="!showGraph" @pointermove="aim" @pointerleave="reset" @click.self="clear">
+  <div class="terrain" v-if="!showGraph&&!use3D" @pointermove="aim" @pointerleave="reset" @click.self="clear">
    <div class="halo"><i class="orbit"></i><i></i></div>
    <div class="spatial">
     <img class="island" :src="pv?art.pvTwin:art.roomTwin" :alt="config.name+'分层场景示意'" draggable="false"/>
@@ -99,11 +111,12 @@ onBeforeUnmount(()=>{document.removeEventListener('keydown',esc);cancelAnimation
     </TransitionGroup>
    </div>
   </div>
-  <div v-else class="actual-graph">
+  <div v-else-if="showGraph" class="actual-graph">
    <TopologyGraph :config="config" :running="run" :selected-id="focus" compact @select="id=>{focus=id;inspect(id)}"/>
    <span v-if="model.useGraph" class="diagram-hint">按设备清单自动布局</span>
   </div>
  </Transition>
+ <div v-if="failed&&pv&&!showGraph" class="fallback">三维视图不可用 · 平面示意 <button @click="failed=false">重试</button></div>
  <div class="scene-switch">
   <button v-if="!model.useGraph" class="icon" :title="showGraph?'场景视图':'拓扑视图'" @click="emit('mode',!showGraph)"><Box v-if="showGraph"/><Workflow v-else/></button>
   <button v-if="!showGraph" class="icon" title="切换设备标记" :class="{cyan:labels}" @click="labels=!labels"><Layers/></button>
@@ -156,11 +169,12 @@ onBeforeUnmount(()=>{document.removeEventListener('keydown',esc);cancelAnimation
 .pin strong{font:600 clamp(12px,.88vw,17px)/1.3 var(--digits),sans-serif;color:#d0f7ff;display:block;margin-top:2px;overflow:hidden;text-overflow:ellipsis}
 .pins-enter-active,.pins-leave-active,.shift-enter-active,.shift-leave-active{transition:opacity .2s,translate .25s}
 .pins-enter-from,.pins-leave-to,.shift-enter-from,.shift-leave-to{opacity:0;translate:0 5px}
+.fallback{position:absolute;bottom:4px;left:0;background:#041932e8;border-radius:6px;padding:6px 8px;font-size:11px}.fallback button{color:var(--cyan);margin-left:5px}
 .scene-switch{position:absolute;right:0;bottom:1%;display:flex;align-items:center;padding:2px;border-radius:10px;border:1px solid #4388b69c;background:#032441b8;backdrop-filter:blur(10px);z-index:4}
 .scene-switch .icon{height:27px;width:30px}
 .scene-switch svg{width:16px}
-.expanded .scene-switch{bottom:18px;right:20px}.as-graph .scene-switch{top:16px;bottom:auto;right:10px}
-.problem{position:absolute;left:4px;bottom:5px;color:#ffca87;font-size:13px;padding:6px 10px;border:1px solid #ffa94970;background:#211e29db;border-radius:6px;z-index:4}
+.expanded .scene-switch{bottom:1%;right:0}.as-graph .scene-switch{top:16px;bottom:auto;right:10px}
+.problem{position:absolute;left:50%;transform:translateX(-50%);bottom:38px;color:#ffca87;font-size:13px;padding:6px 10px;border:1px solid #ffa94970;background:#211e29db;border-radius:6px;z-index:4}
 @media(max-width:1200px){.pin{padding:6px 10px;gap:6px}.pin b,.pin strong{font-size:12px}.pin svg{width:19px}}
 @media(max-width:740px){.spatial{height:90%;width:100%;bottom:8%}.pin{padding:6px 9px;max-width:32%;min-width:21%;text-align:center}.pin b{font-size:11px}.pin svg{display:none}.pin strong{font-size:10px}.low{margin-top:3px}.site-node{width:16px;height:16px}.site-node i{height:5px;width:5px}.scene-switch{bottom:-2px}.scene-switch .icon{height:23px;width:25px}.scene-switch svg{width:14px}.pin:nth-of-type(odd),.pin:nth-of-type(even){rotate:none}.expanded .spatial{height:56cqw;bottom:35%}}
 @media(max-width:425px){.pin{padding:5px 7px}.pin small{display:none}.pin strong{font-size:9px}.pin b{font-size:10px}.site-node{width:14px;height:14px}}
