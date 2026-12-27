@@ -4,6 +4,8 @@ import { sample, normalize, check } from './engine.js'
 
 export const widgetNames = { trend:'功率趋势', distribution:'设备分布', devices:'设备监测', alarms:'实时告警', forecast:'功率预测', inspection:'无人机巡检', arc:'电弧检测' }
 export const page = ref('overview'), modal = ref(''), selected = ref(''), toast = ref(''), run = ref(true)
+// Transient workspace state. Neither selection nor unapplied drafts enter exported data.
+export const quickDraft = shallowRef(null), focusedIssueId = ref('')
 export const activeAlarm = ref(null), tick = ref(0), now = ref(new Date())
 export const jsonRequested=ref(false)
 export function editJSON(){jsonRequested.value=true;navigate('compose')}

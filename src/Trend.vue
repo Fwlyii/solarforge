@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref, useId } from 'vue'
+import { ChartSpline } from 'lucide-vue-next'
 import { power, pv, fmt, tick } from './runtime'
 
 const props=defineProps({forecast:Boolean, arc:Boolean})
@@ -52,7 +53,7 @@ function hover(e){const b=e.currentTarget.getBoundingClientRect(); x.value=Math.
 <template>
 <section class="panel trend">
  <div class="panel-head">
-  <h2>{{arc?'电弧检测':forecast?'功率预测':pv?'发电功率趋势':'用电负荷趋势'}}</h2>
+  <h2><ChartSpline/>{{arc?'电弧检测':forecast?'功率预测':pv?'发电功率趋势':'用电负荷趋势'}}</h2>
   <div class="seg tiny" v-if="!forecast&&!arc"><button v-for="(r,i) in ['日内','实时','本周']" :key="i" :class="{on:range===i}" @click="range=i;x=-1">{{r}}</button></div>
   <span v-else class="tag">模拟{{arc?'波形':'推演'}}</span>
  </div>
@@ -62,12 +63,13 @@ function hover(e){const b=e.currentTarget.getBoundingClientRect(); x.value=Math.
  <div class="plot" @pointermove="hover" @pointerleave="x=-1">
    <div v-for="n in 5" :key="n" class="tick" :style="{top:(n-1)*25+'%'}"><span>{{+(ceiling*(1-(n-1)*(arc?.5:.25))).toPrecision(4)}}</span></div>
    <svg viewBox="0 0 480 100" preserveAspectRatio="none" aria-label="模拟运行曲线" :key="mode">
-    <defs><linearGradient :id="uid" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#0be9fc" stop-opacity=".32"/><stop offset="1" stop-color="#00d5ff" stop-opacity="0"/></linearGradient></defs>
+    <defs><linearGradient :id="uid" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#0be9fc" stop-opacity=".48"/><stop offset="1" stop-color="#00d5ff" stop-opacity="0"/></linearGradient></defs>
     <path :d="actual+' L480,100 L0,100 Z'" :fill="'url(#'+uid+')'" v-if="!arc"/>
-    <path :d="baseline" stroke="#977aff" stroke-width="1.8" stroke-dasharray="5 5" vector-effect="non-scaling-stroke" fill="none"/>
+    <path :d="baseline" stroke="#b49cff" stroke-width="1.8" stroke-dasharray="5 5" vector-effect="non-scaling-stroke" fill="none"/>
     <path class="trace" pathLength="1" :d="actual" stroke="#22e6fc" stroke-width="2.2" vector-effect="non-scaling-stroke" fill="none"/>
    </svg>
    <div class="axis flex"><span v-for="l in labels" :key="l">{{l}}</span></div>
+   <div v-if="x>=0" class="cross-y" :style="{top:Y(data[index].real)+'%'}"></div>
    <div v-if="x>=0" class="cross" :style="{left:index*100/(data.length-1)+'%'}">
     <i :style="{top:Y(data[index].real)+'%'}"></i>
     <div class="tooltip" :class="{flipped:x>.53}">{{timeLabel}}<b class="cyan">{{fmt(data[index].real)}} {{arc?'A':'kW'}}</b><span v-if="!arc">基线 {{fmt(data[index].base)}}</span></div>
@@ -79,17 +81,23 @@ function hover(e){const b=e.currentTarget.getBoundingClientRect(); x.value=Math.
 
 <style scoped>
 .trend{display:flex;flex-direction:column;min-height:212px}
-.chart-desc{margin:0 var(--pad) 14px;font-size:12px;color:#b6c6db;gap:14px;line-height:18px}
+.chart-desc{margin:0 var(--pad) 8px;font-size:12px;color:#d1e9ff;gap:12px;line-height:18px}
 .chart-desc span:first-child{margin-right:auto}
 .key:before{content:"";display:inline-block;width:16px;border-top:2px solid #22e6fc;vertical-align:middle;margin:0 7px 2px 0}
 .base:before{border-color:#977aff;border-top-style:dashed}
-.plot{position:relative;flex:1;margin:0 calc(var(--pad) + 9px) 36px calc(var(--pad) + 38px);min-height:95px;cursor:crosshair}
+.plot{position:relative;flex:1;margin:0 calc(var(--pad) + 9px) 31px calc(var(--pad) + 35px);min-height:50px;cursor:crosshair}
 .plot svg{width:100%;height:100%;position:absolute;inset:0;overflow:visible}
-.tick{position:absolute;width:100%;border-top:1px dashed #23344a}
-.tick span,.axis{font:500 11px var(--digits);color:#8da2bc}
+.tick{position:absolute;width:100%;border-top:1px dashed #6db4d840}
+.tick span,.axis{font:500 11px var(--digits);color:#abcee9}
 .tick span{position:absolute;transform:translate(-100%,-55%);padding-right:11px}
 .axis{position:absolute;bottom:-23px;left:-10px;right:-11px;justify-content:space-between}
-.trace{filter:drop-shadow(0 2px 4px #00dbff44);animation:trace 1.3s ease-out}
+.plot svg{animation:trace .78s var(--ease)}
+.cross-y{position:absolute;left:0;right:0;border-top:1px dashed #a4dfff8c;pointer-events:none}
+.trend{container-type:inline-size}
+.trend .seg button{font-size:12px;padding:0 .56em}
+@container (max-width:360px){.trend .seg button{font-size:11px;padding:0 5px}.trend .panel-head h2{font-size:14px;gap:5px;white-space:nowrap}.trend .seg{gap:1px}.axis{font-size:10px}.trend .panel-head{gap:4px}}
+@container (max-width:303px){.trend .panel-head h2 svg{display:none}.trend .panel-head h2{font-size:13px;letter-spacing:0}.axis span:nth-child(even){display:none}}
+.trace{filter:drop-shadow(0 1px 4px #00dbff83)}
 @keyframes trace{from{clip-path:inset(-5% 100% -5% -2%)}to{clip-path:inset(-5% -2% -5% -2%)}}
 .cross{pointer-events:none;position:absolute;height:100%;width:1px;background:#6ebcdb80}
 .cross i{position:absolute;width:9px;aspect-ratio:1;border:2px solid #fff;background:#04cce1;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 10px #22e6fc}

@@ -1,2 +1,6 @@
-// 资源使用相对地址，以便部署在 GitHub Pages 的项目子目录。
-export const art = {pv:'./pv.webp',room:'./room.webp',inspection:'./inspection.webp'}
+// Local assets use relative addresses for both Pages and offline export.
+export const art = {
+  pv:'./pv.webp', room:'./room.webp', inspection:'./inspection.webp',
+  pvTwin:'./pv-twin.webp', roomTwin:'./room-twin.webp', alps:'./alps.webp',
+  panel:'./panel-light.webp', kit:'./equipment.webp'
+}

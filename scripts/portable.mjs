@@ -11,7 +11,7 @@ html = html.replace(/<link rel="stylesheet" crossorigin href="([^"]+)">/,(_, pat
 })
 html = html.replace(/<script type="module" crossorigin src="([^"]+)"><\/script>/, (_, path) => {
   let js=read(path).replaceAll('new URL("../logo.svg",import.meta.url).href',JSON.stringify(icon))
-  for (const img of ['pv','room','inspection']) {
+  for (const img of ['pv','room','inspection','pv-twin','room-twin','alps','panel-light','equipment']) {
     const file=img+'.webp'
     if (!js.includes('./'+file)) throw Error('缺少图片地址 '+file)
     js=js.replaceAll('./'+file,data(file,'image/webp'))
