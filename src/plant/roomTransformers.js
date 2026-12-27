@@ -89,6 +89,9 @@ function wireMesh() {
   const mat = new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false,side:THREE.DoubleSide})
   mat.forceSinglePass = true
   const mesh = new THREE.Mesh(geo,mat)
+  // Treat the whole protective enclosure as part of the transformer. A
+  // click between two turns of wire should not pass through to the ground.
+  mesh.userData.pickSurface = true
   mesh.name = 'Woven steel safety screen'
   return mesh
 }

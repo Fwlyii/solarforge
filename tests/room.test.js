@@ -59,7 +59,7 @@ test('配电房扩容后，真实网格仍能拾取各设备，桥架与投影�
       assert.ok(!parts.has(id))
       parts.set(id,group)
       group.traverse(m=>{
-        if(!m.isMesh||m.material.transparent)return
+        if(!m.isMesh||(m.material.transparent&&!m.userData.pickSurface))return
         m.userData.device=id
         meshes.push(m)
       })
@@ -81,6 +81,12 @@ test('配电房扩容后，真实网格仍能拾取各设备，桥架与投影�
       const ray=new Raycaster(new Vector3(x,height,30),new Vector3(0,0,-1))
       const hit=ray.intersectObjects(meshes,false)[0]
       assert.equal(hit?.object.userData.device,d.id)
+      if(d.type==='变压器'){
+        const cageRay=new Raycaster(new Vector3(x,4.5*scale,30),new Vector3(0,0,-1))
+        const screen=cageRay.intersectObjects(meshes,false)[0]?.object
+        assert.equal(screen?.userData.pickSurface,true)
+        assert.equal(screen?.userData.device,d.id)
+      }
     }
   }
 })

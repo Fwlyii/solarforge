@@ -112,7 +112,7 @@ export function createPlant(canvas,config,world,onFrame,onFailure){
   const register=(id,object,position)=>{
     positions.set(id,new T.Vector3(...position))
     object.traverse(node=>{
-      if(!node.isMesh||node.material?.transparent)return
+      if(!node.isMesh||(node.material?.transparent&&!node.userData.pickSurface))return
       node.userData.deviceId=id
       pickable.push(node)
     })
