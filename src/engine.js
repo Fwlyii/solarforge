@@ -305,6 +305,15 @@ export function sample(scene = 'pv') {
   }
 }
 
+// 清单能唯一确定场景时切换，同时保留之前导入的自定义表。
+export function importTables(base, tables) {
+  const types = new Set((tables.devices || []).map(row => row.type))
+  const suitable = Object.keys(TYPES).filter(scene => TYPES[scene].some(([type]) => type !== '变压器' && types.has(type)))
+  const switched = suitable.length === 1 && suitable[0] !== base.scene
+  const project = switched ? sample(suitable[0]) : base
+  return normalize({ ...project, ...tables })
+}
+
 function countOf(token) {
   if (/^\d+$/.test(token)) return Number(token)
   const digit = c => '零一二三四五六七八九'.indexOf(c === '两' ? '二' : c)

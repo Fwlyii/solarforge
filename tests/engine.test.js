@@ -1,6 +1,21 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { sample, parseTable, check, normalize, generate, repair, inject } from '../src/engine.js'
+import { sample, parseTable, check, normalize, generate, repair, inject, importTables } from '../src/engine.js'
+
+test('先导入点表再导入配电设备也能识别场景，保留自定义数据', () => {
+  const room = sample('room')
+  room.points[0].value = 99
+  const withPoints = importTables(sample(), { points: room.points })
+  const next = importTables(withPoints, { devices:room.devices, points:withPoints.points, links:room.links })
+  assert.deepEqual(next, room)
+  assert.deepEqual(check(next), [])
+})
+
+test('单独导入通用变压器或混合清单时保留原场景', () => {
+  const transformer = sample('room').devices[1]
+  assert.equal(importTables(sample(), { devices:[transformer] }).scene, 'pv')
+  assert.equal(importTables(sample('room'), {devices:[sample('room').devices[0], sample().devices[0]]}).scene, 'room')
+})
 
 const count = (config, type) => config.devices.filter(d => d.type === type).length
 

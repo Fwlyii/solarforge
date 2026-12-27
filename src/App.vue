@@ -84,7 +84,7 @@ onBeforeUnmount(()=>{
       <div class="actions" v-if="!isView">
         <button class="btn" @click="modal='share'"><Share2/>分享页面</button>
         <button class="btn primary" v-if="page!=='compose'" @click="navigate('compose')"><Sparkles/>智能生成</button>
-        <button class="btn primary" v-else @click="navigate('overview')"><Activity/>运行总览</button>
+        <button class="btn primary" v-else @click="navigate('overview')"><Activity/>返回总览</button>
       </div>
     </div>
     <Transition name="page" mode="out-in">

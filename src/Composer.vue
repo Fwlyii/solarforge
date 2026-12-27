@@ -1,15 +1,20 @@
+<script>
+let savedDraft
+</script>
 <script setup>
 import { ref, shallowRef, computed, onBeforeUnmount } from 'vue'
 import { Sparkles, SlidersHorizontal, Upload, Download, Boxes, Network, Radio, FileJson, Play, Check, CheckCheck, Workflow, Braces, RotateCcw, ShieldCheck, ChevronRight, Cpu, ArrowRight, CircleAlert, X, LoaderCircle, Database, Table2, Bolt } from 'lucide-vue-next'
 import { config, run, widgetNames, download, apply, jsonRequested } from './runtime'
-import { sample, generate, normalize, check, parseTable } from './engine'
+import { sample, generate, normalize, check, parseTable, importTables } from './engine'
 import { generateWithModel } from './model'
 import TopologyGraph from './TopologyGraph.vue'
 
-const prompt=ref(''), tab=ref(0), endpoint=ref('http://localhost:11434/v1/chat/completions'), model=ref(''), useModel=ref(false)
-if(jsonRequested.value){tab.value=1;jsonRequested.value=false}
-const status=ref(''), problem=ref(''), busy=ref(false), selected=ref(''), uploads=ref({}), plan=ref('')
-const draft=shallowRef(config.value), text=ref(serialize(config.value)), dirty=computed(()=>text.value!==serialize(draft.value))
+const origin=config.value
+const saved=!jsonRequested.value&&savedDraft?.origin===origin?savedDraft:null
+const prompt=ref(saved?.prompt||''), tab=ref(jsonRequested.value?1:saved?.tab||0), endpoint=ref('http://localhost:11434/v1/chat/completions'), model=ref(''), useModel=ref(false)
+jsonRequested.value=false
+const status=ref(saved?'已恢复本次会话的草稿':''), problem=ref(''), busy=ref(false), selected=ref(''), uploads=ref(saved?.uploads||{}), plan=ref('')
+const draft=shallowRef(saved?.draft||origin), text=ref(saved?.text??serialize(origin)), dirty=computed(()=>text.value!==serialize(draft.value))
 const changes=computed(()=>serialize(config.value)!==serialize(draft.value))
 const errors=computed(()=>check(draft.value))
 const tables=[['devices','设备清单',Boxes],['links','连接关系',Network],['points','数据点表',Radio]]
@@ -19,7 +24,11 @@ const presets=[
  ['调整布局','只显示功率趋势、实时告警和设备列表。']
 ]
 let controller
-onBeforeUnmount(()=>controller?.abort())
+onBeforeUnmount(()=>{
+ controller?.abort()
+ savedDraft=(changes.value||dirty.value||prompt.value||Object.keys(uploads.value).length)?
+  {origin,draft:draft.value,text:text.value,prompt:prompt.value,tab:tab.value,uploads:uploads.value}:null
+})
 function serialize(v){return JSON.stringify(v,null,2)}
 function accept(data,msg){
  const result=normalize(data)
@@ -54,7 +63,10 @@ async function upload(key,e){
  if(file.size>3_000_000){problem.value='文件不能超过 3 MB';return}
  try{
   const rows=parseTable(await file.text(),key)
-  accept({...base(),[key]:rows},'已载入 '+rows.length+' 行，点击生成或直接运行')
+  const current=base()
+  const previous=Object.fromEntries(Object.keys(uploads.value).map(k=>[k,current[k]]))
+  const next=importTables(current,{...previous,[key]:rows})
+  accept(next,(current.scene!==next.scene?'已按设备类型切换场景，':'')+'已载入 '+rows.length+' 行，点击生成或直接运行')
   uploads.value[key]=file.name
  }catch(err){problem.value='表格未导入 · '+err.message}
 }
@@ -126,7 +138,7 @@ function start(next){
   </section>
  </div>
  <section class="panel result">
-  <div class="panel-head"><h2>生成预览</h2><div class="flex"><button class="more" @click="reset" title="撤销未运行的修改" :disabled="busy"><RotateCcw :size="14"/>重置草稿</button></div></div>
+  <div class="panel-head"><h2>生成预览</h2><div class="flex"><button class="more" @click="reset" title="撤销未运行的修改" :disabled="busy"><RotateCcw :size="14"/>重置草稿</button><button class="btn slim primary" v-if="changes||dirty" :disabled="busy" @click="start('overview')"><Play/>应用并运行</button></div></div>
   <div class="preview-title flex between">
     <h3>{{draft.name}} <span class="tag" v-if="changes||dirty">草稿</span></h3>
     <div class="seg"><button v-for="([l,icon],i) in [['拓扑',Workflow],['JSON',Braces],['绑定',Table2]]" :key="l" :class="{on:tab===i}" @click="changeTab(i)"><component :is="icon" :size="14"/>{{l}}</button></div>
