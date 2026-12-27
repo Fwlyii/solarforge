@@ -35,6 +35,8 @@ const unpack = str => {
 }
 function initial() {
   try {
+    // A compact, read-only sample URL never replaces a saved workspace.
+    if(location.hash==='#view=room') return sample('room')
     if(isView) return unpack(location.hash.slice(6))
     const data=read('.current',null)
     if(data) return normalize(data)

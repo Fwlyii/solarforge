@@ -1,16 +1,26 @@
 import * as T from 'three'
-import { panels } from './panels.js'
-import { electrical } from './electrical.js'
-import { terrain } from './terrain.js'
-import { forest } from './forest.js'
-import { HOME, clamp, framing, zoomAt } from './optics.js'
+import { clamp, zoomAt } from './optics.js'
 
 // A small daylight studio panorama for brushed metal, glass and enamel.
 // Specular reflections change with view angle. No remote HDR assets needed.
-function skyTexture(){
+function skyTexture(indoor){
   const w=256,h=128,data=new Uint16Array(w*h*4)
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
     const a=(x/w-.5)*Math.PI*2, b=y/h-.5
+    if(indoor){
+      // Vertical panels and strip lights act as softboxes in the reflections
+      // on the lacquered steel, copper and narrow ceramic ridges.
+      const height=Math.exp(-Math.pow((b-.09)*4,4))
+      const strip=Math.exp(-Math.pow(Math.sin(a*3.5+.18)*8,2))*height
+      const ceiling=Math.exp(-Math.pow((b-.28)*27,2))*(.6+.4*Math.cos(a*4))
+      for(let j=0;j<3;j++){
+        const ambient=b<0?[.085,.119,.18]:[.22,.33,.47]
+        const value=ambient[j]+strip*[5,6,7][j]+ceiling*[3.7,5.3,6.4][j]
+        data[4*(y*w+x)+j]=T.DataUtils.toHalfFloat(value)
+      }
+      data[4*(y*w+x)+3]=T.DataUtils.toHalfFloat(1)
+      continue
+    }
     const band=Math.exp(-Math.abs(b-.065)*16)
     const cloud=Math.exp(-Math.abs(b-.24)*18)*Math.pow(.5+.5*Math.sin(5*a),4)
     const sun=Math.exp(-Math.hypot((a+1.86)*.65,(b-.19)*2)*23)
@@ -24,11 +34,12 @@ function skyTexture(){
   return tex
 }
 
-function setupLighting(scene,renderer){
-  scene.environment=skyTexture()
-  scene.environmentIntensity=.29
+function setupLighting(scene,renderer,indoor){
+  scene.environment=skyTexture(indoor)
+  scene.environmentIntensity=indoor ? .47 : .29
   const sun=new T.DirectionalLight(0xfff0dd,2.06)
   sun.position.set(-41,55,12)
+  if(indoor){sun.position.set(-29,37,51);sun.color.set(0xffefd9);sun.intensity=2.04}
   sun.castShadow=true
   sun.shadow.mapSize.set(2048,2048)
   Object.assign(sun.shadow.camera,{left:-65,right:65,top:62,bottom:-62,near:.5,far:185})
@@ -38,7 +49,12 @@ function setupLighting(scene,renderer){
   sun.shadow.radius=1.6
   const rim=new T.DirectionalLight(0x91bcff,1.2)
   rim.position.set(39,25,-51)
-  scene.add(sun,rim,new T.HemisphereLight(0xcaddff,0x7686a4,1.18))
+  if(indoor){
+    rim.position.set(20,35,-38)
+    rim.color.set(0x6bb9ff)
+    rim.intensity=1.78
+  }
+  scene.add(sun,rim,new T.HemisphereLight(0xcaddff,0x7686a4,indoor ? .74 : 1.18))
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFShadowMap
   // Every caster and the sun are stationary. Reuse the same depth pass on orbit.
@@ -83,7 +99,10 @@ function disposeScene(scene,renderer){
 
 // Build per project, never per reading. Only view changes schedule WebGL draws.
 // Energy pulses remain in the projected overlay and do not rerender the model.
-export function createPlant(canvas,devices,onFrame,onFailure,initial=HOME){
+export function createPlant(canvas,config,world,onFrame,onFailure){
+  const {devices,links}=config, {initial,fit}=world
+  const indoor=config.scene==='room'
+  let environment
   const context=canvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'high-performance',premultipliedAlpha:true})
   if(!context)throw Error('WebGL 2 unavailable')
   const renderer=new T.WebGLRenderer({canvas,context,alpha:true,antialias:true})
@@ -126,20 +145,23 @@ export function createPlant(canvas,devices,onFrame,onFailure,initial=HOME){
     frame=0
     if(disposed||!w||!h||document.hidden)return
     try{
-      const {yaw,pitch,zoom}=view, {scale,center}=framing(w,h,yaw,pitch)
+      const {yaw,pitch,zoom}=view, {scale,center}=fit(w,h,yaw,pitch)
       const k=scale*zoom
       const dx=clamp(view.x,-.54*zoom,.54*zoom)*w, dy=center+clamp(view.y,-.54*zoom,.54*zoom)*h
       Object.assign(camera,{left:(-w/2-dx)/k,right:(w/2-dx)/k,top:(h/2+dy)/k,bottom:(-h/2+dy)/k})
       camera.position.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(177)
       camera.lookAt(0,0,0);camera.updateProjectionMatrix();camera.updateMatrixWorld()
+      environment.beforeRender?.(camera,view)
       renderer.render(scene,camera)
-      const ports=new Map()
-      for(const [id,pos] of positions){
+      const project=pos=>{
         const v=pos.clone().project(camera)
-        ports.set(id,[(1+v.x)*w/2,(1-v.y)*h/2])
+        return [(1+v.x)*w/2,(1-v.y)*h/2]
       }
+      const ports=new Map()
+      for(const [id,pos] of positions)ports.set(id,project(pos))
+      const routes=environment.routes?.map(points=>points.map(project))
       ready=true
-      onFrame({w,h,ports,view:{...view}})
+      onFrame({w,h,ports,routes,view:{...view}})
     }catch(error){onFailure(error)}
   }
   function schedule(){if(!disposed&&!frame)frame=requestAnimationFrame(render)}
@@ -156,7 +178,9 @@ export function createPlant(canvas,devices,onFrame,onFailure,initial=HOME){
     if(!ready||disposed)return ''
     ray.setFromCamera({x:2*x/w-1,y:1-2*y/h},camera)
     const hit=ray.intersectObjects(pickable,false)[0]
-    return hit?.object.userData.deviceId||''
+    if(hit)return hit.object.userData.deviceId
+    const unitsPerPixel=(camera.right-camera.left)/w
+    return environment.pickThin?.(ray.ray,unitsPerPixel)||''
   }
   function orbit(dx,dy){
     view.yaw-=dx*4.6/w
@@ -164,7 +188,7 @@ export function createPlant(canvas,devices,onFrame,onFailure,initial=HOME){
     schedule()
   }
   function zoom(f,x=w/2,y=h/2){
-    const {center}=framing(w,h,view.yaw,view.pitch)
+    const {center}=fit(w,h,view.yaw,view.pitch)
     view=zoomAt(view,f,x/w-.5,(y-center)/h-.5)
     constrain()
   }
@@ -174,7 +198,7 @@ export function createPlant(canvas,devices,onFrame,onFailure,initial=HOME){
     schedule()
   }
   function pan(dx,dy){view.x+=dx/w;view.y+=dy/h;constrain()}
-  function home(){view={...HOME};schedule()}
+  function home(){view={...initial};schedule()}
   function lost(e){e.preventDefault();onFailure(new Error('WebGL context lost'))}
   const observer=new ResizeObserver(resize)
   function destroy(){
@@ -186,16 +210,14 @@ export function createPlant(canvas,devices,onFrame,onFailure,initial=HOME){
     document.removeEventListener('visibilitychange',schedule)
     resetHighlight()
     for(const mat of resources.values())mat.dispose()
+    environment?.dispose?.()
     disposeScene(scene,renderer)
     if(!context.isContextLost())renderer.forceContextLoss()
   }
   try{
-    const kit={scene,renderer,devices,register,glow:lights(scene)}
-    setupLighting(scene,renderer)
-    terrain(kit)
-    panels(kit)
-    electrical(kit)
-    forest(kit)
+    const kit={scene,renderer,devices,links,register,glow:lights(scene)}
+    setupLighting(scene,renderer,indoor)
+    environment=world.build(kit)
     scene.updateMatrixWorld(true)
     canvas.addEventListener('webglcontextlost',lost)
     document.addEventListener('visibilitychange',schedule)

@@ -7,6 +7,7 @@ import { config, inspect, modal, run } from './runtime'
 
 const props=defineProps({model:Object, labels:Boolean, active:String, expanded:Boolean})
 const emit=defineEmits(['hover','select','failed'])
+const room=config.value.scene==='room'
 const canvas=ref(null), frame=shallowRef(null), dragging=ref(false), pointer=ref(''), turning=ref(false)
 const uid=useId(), pointers=new Map()
 let plant, closed=false, hitFrame=0, turnFrame=0, lastTime, moved=false, start=null, watcher
@@ -19,6 +20,8 @@ const nodes=computed(()=>props.model.nodes.filter(d=>ports.value.has(d.id)))
 const arcs=computed(()=>props.model.links.flatMap(edge=>{
   const a=ports.value.get(edge.from),b=ports.value.get(edge.to)
   if(!a||!b)return []
+  const route=frame.value.routes?.[edge.key]
+  if(route?.length)return [{...edge,d:'M'+route.map(p=>p.join(',')).join(' L'),routed:true}]
   const [x,y]=a, [u,v]=b
   const lift=Math.min(24,Math.hypot(u-x,v-y)*.10)
   const d='M'+x+' '+y+' Q'+(3*x+u)/4+' '+((y*3+v)/4-lift)+' '+(x+u)/2+' '+((y+v)/2-lift)+' T'+u+' '+v
@@ -29,14 +32,14 @@ const captions=computed(()=>{
   if(!f||!showCaptions.value)return []
   const mobile=f.w<600, position=[]
   for(const top of [true,false]){
-    const items=props.model.labels.filter(item=>(item.tag[1]<50)===top).map(item=>{
+    const items=props.model.labels.filter(item=>room?top:(item.tag[1]<50)===top).map(item=>{
       const device=item.group.find(n=>n.id===props.active)||item.group[0]
       const [px,py]=f.ports.get(device.id)
       return {item,device,px,py}
     }).sort((a,b)=>a.px-b.px)
     items.forEach((a,i)=>{
       const target=(i+.5)/items.length
-      const x=items.length===1?clamp(a.px,f.w*.16,f.w*.84):f.w*(.5+(target-.5)*(top?1.04:1.35))
+      const x=items.length===1?clamp(a.px,f.w*.16,f.w*.84):f.w*(.5+(target-.5)*(room?1:top?1.04:1.35))
       const y=top?(mobile?7:14):f.h-(mobile?82:Math.min(118,f.h*.255))
       const startY=y+(top?(mobile?29:48):4)
       const stem='M'+x+' '+startY+' L'+x+' '+(startY*.71+a.py*.29)+' L'+a.px+' '+a.py
@@ -155,14 +158,16 @@ watch([turning,run,visible,modal],animate)
 watch(()=>props.active,id=>plant?.highlight(id))
 function fail(e){
   if(closed)return
-  console.warn('电站三维视图不可用',e?.message)
+  console.warn('三维视图不可用',e?.message)
   emit('failed')
 }
 onMounted(async()=>{
   try{
-    const {createPlant}=await import('./plant/model.js')
+    const [{createPlant},world]=await Promise.all([
+      import('./plant/model.js'),room?import('./plant/room.js'):import('./plant/solar.js')
+    ])
     if(closed)return
-    plant=createPlant(canvas.value,config.value.devices,next=>{frame.value=next},fail)
+    plant=createPlant(canvas.value,config.value,world,next=>{frame.value=next},fail)
     if('IntersectionObserver' in window){
       watcher=new IntersectionObserver(entries=>{visible.value=entries[0].isIntersecting})
       watcher.observe(canvas.value)
@@ -180,22 +185,22 @@ onBeforeUnmount(()=>{
 </script>
 
 <template>
- <div class="plant" :class="{dragging,ready:frame,'has-hit':pointer}" :data-zoom="zoom.toFixed(3)" :data-yaw="frame?.view.yaw.toFixed(3)">
+ <div class="plant" :data-room="room?'room':undefined" :class="{room,dragging,ready:frame,'has-hit':pointer}" :data-zoom="zoom.toFixed(3)" :data-yaw="frame?.view.yaw.toFixed(3)">
   <div v-if="expanded" class="distant" :style="{backgroundImage:'url('+art.alps+')'}" aria-hidden="true"></div>
   <div class="platform-light" aria-hidden="true"></div>
-  <canvas ref="canvas" class="orbit-canvas" tabindex="0" aria-label="三维光伏电站。拖动或方向键旋转，滚轮或加减键缩放，右键拖动平移，Home 复位" @keydown="key" @contextmenu.prevent @pointerdown="press" @pointermove="move" @pointerup="release" @pointercancel="release" @lostpointercapture="release" @pointerleave="leave" @wheel.prevent="wheel"></canvas>
+  <canvas ref="canvas" class="orbit-canvas" tabindex="0" :aria-label="(room?'三维配电房':'三维光伏电站')+'。拖动或方向键旋转，滚轮或加减键缩放，右键拖动平移，Home 复位'" @keydown="key" @contextmenu.prevent @pointerdown="press" @pointermove="move" @pointerup="release" @pointercancel="release" @lostpointercapture="release" @pointerleave="leave" @wheel.prevent="wheel"></canvas>
   <div class="poster" v-if="!frame">
-    <img :src="art.pvTwin" alt="光伏电站预览"/>
-    <span role="status"><LoaderCircle :size="14"/>加载三维电站</span>
+    <img :src="room?art.roomTwin:art.pvTwin" :alt="config.name+'预览'"/>
+    <span role="status"><LoaderCircle :size="14"/>加载三维{{room?'配电房':'电站'}}</span>
   </div>
   <template v-else>
     <svg v-show="labels" class="power-traces" :viewBox="'0 0 '+frame.w+' '+frame.h" preserveAspectRatio="none" aria-hidden="true">
      <defs>
       <marker :id="uid+'dir'" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 6 3 0 6 1 3Z" fill="#d4ffff"/></marker>
      </defs>
-     <g v-for="l in arcs" :key="l.key" class="physical-edge" :class="{fault:l.fault,lit:active===l.from||active===l.to,quiet:active&&active!==l.from&&active!==l.to}" :data-from="l.from" :data-to="l.to">
+     <g v-for="l in arcs" :key="l.key" class="physical-edge" :class="{routed:l.routed,fault:l.fault,lit:active===l.from||active===l.to,quiet:active&&active!==l.from&&active!==l.to}" :data-from="l.from" :data-to="l.to">
       <path :d="l.d" stroke="#022347" stroke-width="3.3" opacity=".55"/>
-      <path :d="l.d" :marker-mid="'url(#'+uid+'dir)'"/>
+      <path :d="l.d" :marker-mid="l.routed?null:'url(#'+uid+'dir)'"/>
       <path :d="l.d" pathLength="100" class="flow-current" :style="{animationDelay:-l.key*.29+'s'}"/>
      </g>
      <g v-for="p in captions" :key="p.item.type" class="beam">
@@ -242,6 +247,8 @@ onBeforeUnmount(()=>{
 .physical-edge{stroke:#24eaff;stroke-width:1.3;opacity:.79;transition:opacity .18s}
 .physical-edge.quiet{opacity:.13}
 .physical-edge.lit{opacity:1;stroke-width:2.5;filter:drop-shadow(0 0 4px #00dbff)}
+.physical-edge.routed:not(.lit):not(.fault) path:not(.flow-current){opacity:.12}
+.physical-edge.routed:not(.lit) .flow-current{stroke-width:1.7;stroke-dasharray:3 97}
 .physical-edge.fault{stroke:var(--orange)}
 .flow-current{stroke:#fff;stroke-width:2.1;stroke-dasharray:4 46;stroke-linecap:round;animation:flow 2.7s linear infinite}
 @keyframes flow{to{stroke-dashoffset:-100}}
@@ -279,4 +286,6 @@ onBeforeUnmount(()=>{
  .site-node i{width:5px;height:5px}.physical-edge{stroke-width:1}
 }
 @container(max-width:365px){.plaque :deep(b){font-size:10px}.plaque :deep(strong){font-size:9px}}
+.room .plaque{max-width:23%}
+@container(max-width:600px){.room .plaque{padding-inline:4px}}
 </style>

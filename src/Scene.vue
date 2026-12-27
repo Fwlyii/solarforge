@@ -15,7 +15,7 @@ const model=computed(()=>projectScene(config.value,issues.value))
 const showGraph=computed(()=>props.graph||model.value.useGraph)
 defineExpose({autoGraph:computed(()=>model.value.useGraph)})
 const failed=ref(false), revision=ref(0)
-const use3D=computed(()=>pv.value&&!failed.value&&!model.value.useGraph)
+const use3D=computed(()=>!failed.value&&!model.value.useGraph)
 watch(config,()=>{revision.value++;hover.value='';focus.value=''})
 const active=computed(()=>hover.value||focus.value)
 const related=computed(()=>{
@@ -116,7 +116,7 @@ onBeforeUnmount(()=>{document.removeEventListener('keydown',esc);cancelAnimation
    <span v-if="model.useGraph" class="diagram-hint">按设备清单自动布局</span>
   </div>
  </Transition>
- <div v-if="failed&&pv&&!showGraph" class="fallback">三维视图不可用 · 平面示意 <button @click="failed=false">重试</button></div>
+ <div v-if="failed&&!showGraph" class="fallback">三维视图不可用 · 平面示意 <button @click="failed=false">重试</button></div>
  <div class="scene-switch">
   <button v-if="!model.useGraph" class="icon" :title="showGraph?'场景视图':'拓扑视图'" @click="emit('mode',!showGraph)"><Box v-if="showGraph"/><Workflow v-else/></button>
   <button v-if="!showGraph" class="icon" title="切换设备标记" :class="{cyan:labels}" @click="labels=!labels"><Layers/></button>
