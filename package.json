@@ -1,0 +1,23 @@
+{
+  "name": "solarforge",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "test": "node --test tests/*.test.js",
+    "build": "vite build",
+    "preview": "vite preview",
+    "portable": "npm run build && node scripts/portable.mjs"
+  },
+  "dependencies": {
+    "vue": "^3.5.24",
+    "lucide-vue-next": "^0.555.0",
+    "@fontsource-variable/space-grotesk": "^5.2.5",
+    "fflate": "^0.8.2"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.2",
+    "vite": "^7.2.4"
+  }
+}
